@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>RSA vs ECC Comparative Study</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* * Memastikan semua elemen konten utama berada di atas video
+     * dan latar belakang body transparan agar video terlihat.
+     */
+    body {
+      background: transparent; /* Hapus latar belakang gradient dari body */
+    }
+    
+    /* Styling untuk Video Latar Belakang */
+    #video-background {
+      position: fixed; /* Posisi tetap di viewport */
+      right: 0;
+      bottom: 0;
+      min-width: 100%; 
+      min-height: 100%;
+      width: auto;
+      height: auto;
+      z-index: -100; /* Pastikan di paling belakang */
+      overflow: hidden;
+    }
+
+    /* Overlay untuk meningkatkan keterbacaan teks */
+    #video-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.4); /* Overlay gelap 40% */
+      z-index: -99;
+    }
+
+    /* * Mengembalikan tampilan konten utama agar berada di atas overlay. 
+     * Konten harus memiliki z-index yang lebih tinggi dari overlay (-99).
+     */
+    .container {
+        position: relative;
+        z-index: 1; /* Konten utama di depan */
+    }
+
+    /* PERUBAHAN UTAMA: Memberi latar belakang HITAM sedikit transparan pada card konten */
+    .bg-black-card {
+        background-color: rgba(0, 0, 0, 0.95); /* Hitam 95% opacity */
+    }
+    
+    /* PERUBAHAN: Menyesuaikan warna teks di dalam form/card agar terbaca di latar belakang hitam */
+    .bg-black-card label, .bg-black-card h2, .bg-black-card h3 {
+        color: #ffffff; /* Teks putih untuk judul, label, dan subjudul */
+    }
+
+    /* Mengubah warna teks placeholder pada input/textarea di card hitam */
+    .bg-black-card input::placeholder, .bg-black-card textarea::placeholder {
+        color: #9ca3af; /* Teks abu-abu terang */
+    }
+
+    /* Menyesuaikan input field, textarea, dan select agar memiliki latar belakang yang serasi (misalnya hitam transparan atau gelap) */
+    .bg-black-card input, 
+    .bg-black-card textarea,
+    .bg-black-card select {
+        background-color: rgba(255, 255, 255, 0.1); /* Latar belakang input sedikit transparan */
+        color: #ffffff; /* Teks input putih */
+        border-color: #4b5563; /* Border abu-abu gelap */
+    }
+
+    /* Tombol Example ECC Encrypt disesuaikan agar cocok dengan tema gelap */
+    .bg-black-card .bg-gray-200 {
+        background-color: #4b5563; /* Abu-abu gelap */
+        color: #ffffff;
+    }
+    .bg-black-card .bg-gray-200:hover {
+        background-color: #6b7280;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans">
+  
+  <video id="video-background" autoplay muted loop>
+    <source src="/static/hecker.mp4" type="video/mp4">
+    Your browser does not support the video tag.
+  </video>
+  
+  <div id="video-overlay" class="bg-gradient-to-r from-purple-800/80 via-pink-700/80 to-red-600/80"></div>
+
+  <div class="container mx-auto p-6">
+    <h1 class="text-4xl font-bold text-white mb-6 text-center drop-shadow-lg">RSA vs ECC Comparative Study</h1>
+
+    <div class="max-w-3xl mx-auto bg-black-card rounded-xl shadow-lg p-6 mb-6 text-white">
+      <form method="POST" class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block font-semibold">Algorithm</label>
+            <select name="algorithm" class="w-full p-2 border rounded">
+              <option value="RSA">RSA</option>
+              <option value="ECC">ECC</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block font-semibold">Operation</label>
+            <select name="operation" class="w-full p-2 border rounded">
+              <option value="encrypt">Encrypt</option>
+              <option value="decrypt">Decrypt</option>
+              <option value="key_agreement">Key Agreement (ECDH)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold">Key Size / Curve (RSA bits or ECC: 224,256,384,521)</label>
+          <input type="text" name="key_size" class="w-full p-2 border rounded" placeholder="2048 or 256" value="2048"/>
+        </div>
+
+        <div>
+          <label class="block font-semibold">Message</label>
+          <textarea name="message" rows="5" class="w-full p-2 border rounded" placeholder="For RSA decrypt: paste base64 ciphertext. For ECC decrypt: paste JSON with ephemeral_pub_b64, nonce_b64, ciphertext_b64."></textarea>
+        </div>
+
+        <div class="flex gap-3">
+          <button type="submit" class="flex-1 bg-gradient-to-r from-indigo-600 to-pink-600 text-white font-bold py-2 px-4 rounded hover:opacity-95 transition">Run Test</button>
+          <button type="button" onclick="fillExampleECC()" class="bg-gray-200 text-white px-4 py-2 rounded shadow hover:bg-gray-300 transition">Example ECC Encrypt</button>
+        </div>
+      </form>
+    </div>
+
+    {% if result %}
+    <div class="max-w-full mx-auto bg-black-card rounded-xl shadow-lg p-6 mb-6 overflow-x-auto text-white">
+      <h2 class="text-2xl font-semibold mb-4">Result</h2>
+
+      {% if result.error %}
+        <div class="text-red-400 font-medium">{{ result.error }}</div>
+        <pre class="bg-gray-800 p-3 rounded mt-3">{{ result.exception }}</pre>
+      {% else %}
+        <table class="table-auto w-full border-collapse border border-gray-600">
+          <thead>
+            <tr class="bg-gradient-to-r from-indigo-500 to-purple-500 text-white">
+              {% for k in result.keys() %}
+                <th class="px-3 py-2 border border-gray-600 text-left text-sm min-w-[100px]">{{ k }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              {% for v in result.values() %}
+              <td class="px-3 py-2 border border-gray-600 align-top break-all text-sm min-w-[100px] max-w-xs overflow-hidden">{{ v }}</td>
+              {% endfor %}
+            </tr>
+          </tbody>
+        </table>
+
+        {% if result.Payload_JSON %}
+        <div class="mt-4">
+            <h3 class="font-semibold text-lg mb-2">ECC Payload JSON (Copy for Decryption)</h3>
+          <div class="flex gap-3">
+            <textarea id="ecc_payload" class="flex-1 p-2 border rounded font-mono text-sm" rows="6" readonly>{{ result.Payload_JSON }}</textarea>
+            <div class="flex flex-col gap-2 min-w-max">
+              <button onclick="copyPayload()" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition">Copy Payload</button>
+              <button onclick="pastePayload()" class="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition">Paste to Message</button>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if graphJSON %}
+    <div class="max-w-4xl mx-auto bg-black-card rounded-xl shadow-lg p-6 text-white">
+      <h2 class="text-2xl font-semibold mb-4">Performance Graph</h2>
+      <div id="graph"></div>
+      <script>
+        var graphs = {{ graphJSON | safe }};
+        Plotly.newPlot('graph', graphs.data, graphs.layout);
+      </script>
+    </div>
+    {% endif %}
+  </div>
+
+<script>
+/**
+ * Menyalin konten Payload JSON ke clipboard.
+ */
+function copyPayload(){
+  const txt = document.getElementById('ecc_payload').value;
+  navigator.clipboard.writeText(txt.trim()); 
+  alert('Payload copied to clipboard');
+}
+
+/**
+ * Menyalin konten Payload JSON ke area pesan dan mengubah operasi menjadi 'Decrypt'.
+ */
+function pastePayload(){
+  const txt = document.getElementById('ecc_payload').value;
+  const ta = document.querySelector('textarea[name="message"]');
+  ta.value = txt.trim();
+  
+  document.querySelector('select[name="operation"]').value = 'decrypt';
+  document.querySelector('select[name="algorithm"]').value = 'ECC';
+  
+  ta.scrollIntoView({behavior:'smooth'});
+}
+
+/**
+ * Mengisi formulir dengan nilai contoh untuk skenario ECC Encrypt.
+ */
+function fillExampleECC(){
+  document.querySelector('select[name="algorithm"]').value = 'ECC';
+  document.querySelector('select[name="operation"]').value = 'encrypt';
+  document.querySelector('input[name="key_size"]').value = '256';
+  document.querySelector('textarea[name="message"]').value = 'This is a test message for ECC encryption.';
+  document.querySelector('input[name="key_size"]').scrollIntoView({behavior:'smooth'});
+}
+</script>
+</body>
+</html>
